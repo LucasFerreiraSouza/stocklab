@@ -1,0 +1,60 @@
+{
+  "name": "jabutiqa-stock-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build --configLoader runner",
+    "preview": "vite preview --host 0.0.0.0",
+    "api": "node server/index.mjs",
+    "desktop": "electron desktop/main.cjs",
+    "package:win": "npm run build && electron-builder --win nsis",
+    "package:portable": "npm run build && electron-builder --win portable"
+  },
+  "dependencies": {
+    "react": "latest",
+    "react-dom": "latest"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "latest",
+    "electron": "latest",
+    "electron-builder": "^26.18.0",
+    "typescript": "latest",
+    "vite": "latest"
+  },
+  "optionalDependencies": {
+    "mongodb": "^6.20.0"
+  },
+  "build": {
+    "appId": "com.jabutiqa.stocklab",
+    "productName": "Stock Lab",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "server/**/*",
+      "desktop/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "Stock-Lab-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "Stock Lab"
+    }
+  }
+}
