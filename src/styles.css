@@ -5,7 +5,10 @@ button, input, select { font: inherit; }
 button { cursor: pointer; }
 .app-shell { min-height: 100vh; display: flex; flex-direction: column; }
 .topbar { background: #101828; color: #fff; padding: 32px clamp(20px, 6vw, 88px) 28px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
-.topbar-actions { display: flex; align-items: center; gap: 12px; }
+.topbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.language-picker { display: flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; }
+.language-picker select { color: #172033; background: #fff; border: 1px solid #52627d; border-radius: 6px; padding: 6px 8px; font: inherit; }
+.login-card > .language-picker { margin-bottom: 16px; }
 .logout-button { border: 1px solid #52627d; border-radius: 5px; padding: 8px 12px; background: transparent; color: #dbe4f3; font-size: 12px; font-weight: 800; }
 .logout-button:hover { border-color: #9eb6ff; color: #fff; }
 .login-shell { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #101828; }
