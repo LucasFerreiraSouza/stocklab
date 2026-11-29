@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { getLanguage, LanguageContext, saveLanguage, useText, type Language } from './language';
 
 type Product = { id: number; name: string; sku: string; price: number; quantity: number; minQuantity: number };
 type Movement = { id: number; productId: number; productName: string; type: 'IN' | 'OUT'; quantity: number; reason: string; createdAt: string };
@@ -149,12 +150,12 @@ async function request<T>(path: string, options?: RequestInit, token?: string): 
   const response = await fetch(`${API}${path}`, { ...options, headers });
   clientLog('api.request.response', { method: options?.method ?? 'GET', path, status: response.status, durationMs: Math.round(performance.now() - startedAt) });
   const payload = response.status === 204 ? {} as T & { error?: string } : await response.json() as T & { error?: string };
-  if (!response.ok) throw new ApiError(payload.error ?? 'Não foi possível concluir a operação.', response.status);
+  if (!response.ok) throw new ApiError(payload.error ?? '', response.status);
   return payload;
 }
 
 const money = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const movementLabel = (type: Movement['type']) => type === 'IN' ? 'Entrada' : 'Saída';
+const movementLabel = (type: Movement['type']): 'Entrada' | 'Saída' => type === 'IN' ? 'Entrada' : 'Saída';
 const dateLabel = (value: string) => new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 const csvCell = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
 const downloadCsv = (products: Product[], summary: Summary) => {
@@ -166,12 +167,34 @@ const downloadCsv = (products: Product[], summary: Summary) => {
   const link = document.createElement('a'); link.href = url; link.download = `stock-lab-${new Date().toISOString().slice(0, 10)}.csv`; link.click(); URL.revokeObjectURL(url);
 };
 
+function LanguagePicker({ language, onChange }: { language: Language; onChange: (language: Language) => void }) {
+  return <label className="language-picker">
+    {language === 'en' ? 'Language' : 'Idioma'}
+    <select aria-label={language === 'en' ? 'Language' : 'Idioma'} value={language} onChange={event => onChange(event.target.value === 'en' ? 'en' : 'pt-BR')}>
+      <option value="pt-BR" lang="pt-BR">Português (Brasil)</option>
+      <option value="en" lang="en">English</option>
+    </select>
+  </label>;
+}
+
 function App() {
+  const [language, setLanguage] = useState(getLanguage);
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
+  const picker = window.stockLabDesktop ? null : <LanguagePicker language={language} onChange={value => {
+    saveLanguage(value);
+    setLanguage(value);
+  }} />;
+
+  return <LanguageContext.Provider value={language}><StockLab picker={picker} /></LanguageContext.Provider>;
+}
+
+function StockLab({ picker }: { picker: React.ReactNode }) {
+  const t = useText();
   const [token, setToken] = useState(() => window.localStorage.getItem(AUTH_TOKEN_KEY) ?? '');
   const [tab, setTab] = useState<Tab>('summary');
   const [products, setProducts] = useState<Product[]>([]);
   const [summary, setSummary] = useState<Summary>({ lowStock: [], recentMovements: [] });
-  const [notice, setNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ kind: 'success' | 'error'; text: string; message?: Parameters<typeof t>[0] } | null>(null);
   const [loading, setLoading] = useState(true);
 
   const refresh = async (accessToken = token) => {
@@ -185,7 +208,7 @@ function App() {
         window.localStorage.removeItem(AUTH_TOKEN_KEY);
         setToken('');
       }
-      setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'API indisponível.' });
+      setNotice({ kind: 'error', text: error instanceof ApiError ? error.message : '', message: 'API indisponível.' });
     } finally {
       setLoading(false);
     }
@@ -193,8 +216,8 @@ function App() {
 
   useEffect(() => { if (token) void refresh(token); else setLoading(false); }, [token]);
 
-  const handleError = (error: unknown) => setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Não foi possível concluir a operação.' });
-  const handleSuccess = (text: string) => { setNotice({ kind: 'success', text }); void refresh(token); };
+  const handleError = (error: unknown) => setNotice({ kind: 'error', text: error instanceof ApiError ? error.message : '', message: 'Não foi possível concluir a operação.' });
+  const handleSuccess = (message: Parameters<typeof t>[0]) => { setNotice({ kind: 'success', text: '', message }); void refresh(token); };
 
   const logout = async () => {
     try { await request('/auth/logout', { method: 'POST' }, token); } catch { /* a sessão já expirada pode ser encerrada localmente */ }
@@ -202,29 +225,30 @@ function App() {
     setToken('');
   };
 
-  if (!token) return <Login onLogin={(nextToken) => { window.localStorage.setItem(AUTH_TOKEN_KEY, nextToken); setToken(nextToken); }} />;
+  if (!token) return <Login picker={picker} onLogin={(nextToken) => { window.localStorage.setItem(AUTH_TOKEN_KEY, nextToken); setToken(nextToken); }} />;
 
   return <div className="app-shell">
-    <header className="topbar"><div><span className="eyebrow">JABUTI QA · PROJETO DE TESTE</span><h1>Stock Lab</h1><p>Mini sistema de estoque para gravar e reproduzir fluxos reais.</p></div><div className="topbar-actions"><span className="runtime-badge">WEB · MOBILE · DESKTOP</span><button className="logout-button" type="button" onClick={() => void logout()}>Sair</button></div></header>
-    <nav className="tabs" aria-label="Navegação principal">
-      <button className={tab === 'summary' ? 'active' : ''} onClick={() => setTab('summary')} data-testid="tab-summary">Resumo</button>
-      <button className={tab === 'products' ? 'active' : ''} onClick={() => setTab('products')} data-testid="tab-products">Produtos</button>
-      <button className={tab === 'movements' ? 'active' : ''} onClick={() => setTab('movements')} data-testid="tab-movements">Movimentações</button>
+    <header className="topbar"><div><span className="eyebrow">{t("JABUTI QA · PROJETO DE TESTE")}</span><h1>Stock Lab</h1><p>{t("Mini sistema de estoque para gravar e reproduzir fluxos reais.")}</p></div><div className="topbar-actions">{picker}<span className="runtime-badge">WEB · MOBILE · DESKTOP</span><button className="logout-button" type="button" onClick={() => void logout()}>{t("Sair")}</button></div></header>
+    <nav className="tabs" aria-label={t("Navegação principal")}>
+      <button className={tab === 'summary' ? 'active' : ''} onClick={() => setTab('summary')} data-testid="tab-summary">{t("Resumo")}</button>
+      <button className={tab === 'products' ? 'active' : ''} onClick={() => setTab('products')} data-testid="tab-products">{t("Produtos")}</button>
+      <button className={tab === 'movements' ? 'active' : ''} onClick={() => setTab('movements')} data-testid="tab-movements">{t("Movimentações")}</button>
     </nav>
-    {notice && <div className={`notice ${notice.kind}`} role="alert"><span>{notice.text}</span><button onClick={() => setNotice(null)} aria-label="Fechar aviso">×</button></div>}
-    <main>{loading ? <div className="loading">Carregando estoque...</div> : tab === 'products' ? <Products products={products} onError={handleError} onSuccess={handleSuccess} /> : tab === 'movements' ? <Movements products={products} movements={summary.recentMovements} onError={handleError} onSuccess={handleSuccess} /> : <Summary products={products} summary={summary} onGoTo={(nextTab) => setTab(nextTab)} />}</main>
-    <footer>Stock Lab · dados locais para validação do Jabuti QA</footer>
+    {notice && <div className={`notice ${notice.kind}`} role="alert"><span>{notice.text || (notice.message && t(notice.message))}</span><button onClick={() => setNotice(null)} aria-label={t("Fechar aviso")}>×</button></div>}
+    <main>{loading ? <div className="loading">{t("Carregando estoque...")}</div> : tab === 'products' ? <Products products={products} onError={handleError} onSuccess={handleSuccess} /> : tab === 'movements' ? <Movements products={products} movements={summary.recentMovements} onError={handleError} onSuccess={handleSuccess} /> : <Summary products={products} summary={summary} onGoTo={(nextTab) => setTab(nextTab)} />}</main>
+    <footer>{t("Stock Lab · dados locais para validação do Jabuti QA")}</footer>
   </div>;
 }
 
-function Login({ onLogin }: { onLogin: (token: string) => void }) {
+function Login({ onLogin, picker }: { onLogin: (token: string) => void; picker: React.ReactNode }) {
+  const t = useText();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
   const [submitting, setSubmitting] = useState(false);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setError('');
+    setError(null);
     setSubmitting(true);
     clientLog('login.submit', { email });
     try {
@@ -233,13 +257,14 @@ function Login({ onLogin }: { onLogin: (token: string) => void }) {
       onLogin(result.token);
     } catch (reason) {
       clientLog('login.failure', { email, message: reason instanceof Error ? reason.message : String(reason) });
-      setError(reason instanceof Error ? reason.message : 'Não foi possível entrar.');
+      setError(reason);
     } finally { setSubmitting(false); }
   };
-  return <div className="login-shell"><div className="login-card"><span className="eyebrow">JABUTI QA · PROJETO DE TESTE</span><h1>Entrar no Stock Lab</h1><p>Use sua conta de teste para acessar o estoque e gravar fluxos reais.</p><form onSubmit={submit} className="login-form"><label>E-mail<input required type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} placeholder="seu@email.com" /></label><label>Senha<input required type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Sua senha" /></label>{error && <div className="login-error" role="alert">{error}</div>}<button className="button primary" type="submit" disabled={submitting}>{submitting ? 'Entrando...' : 'Entrar'}</button></form></div></div>;
+  return <div className="login-shell"><div className="login-card">{picker}<span className="eyebrow">{t("JABUTI QA · PROJETO DE TESTE")}</span><h1>{t("Entrar no Stock Lab")}</h1><p>{t("Use sua conta de teste para acessar o estoque e gravar fluxos reais.")}</p><form onSubmit={submit} className="login-form"><label>{t("E-mail")}<input required type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} placeholder={t("seu@email.com")} /></label><label>{t("Senha")}<input required type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} placeholder={t("Sua senha")} /></label>{error !== null && <div className="login-error" role="alert">{error instanceof ApiError && error.message ? error.message : t("Não foi possível entrar.")}</div>}<button className="button primary" type="submit" disabled={submitting}>{t(submitting ? "Entrando..." : "Entrar")}</button></form></div></div>;
 }
 
-function Products({ products, onError, onSuccess }: { products: Product[]; onError: (error: unknown) => void; onSuccess: (text: string) => void }) {
+function Products({ products, onError, onSuccess }: { products: Product[]; onError: (error: unknown) => void; onSuccess: (message: Parameters<ReturnType<typeof useText>>[0]) => void }) {
+  const t = useText();
   const [editing, setEditing] = useState<Product | null>(null);
   const [form, setForm] = useState({ name: '', sku: '', price: '', quantity: '', minQuantity: '5' });
   const [search, setSearch] = useState('');
@@ -254,27 +279,29 @@ function Products({ products, onError, onSuccess }: { products: Product[]; onErr
       reset();
     } catch (error) { onError(error); }
   };
-  const remove = async (product: Product) => { if (!window.confirm(`Excluir ${product.name}?`)) return; try { await request(`/products/${product.id}`, { method: 'DELETE' }); onSuccess('Produto excluído.'); } catch (error) { onError(error); } };
-  return <section className="panel" data-testid="products-screen"><div className="section-heading"><div><span className="eyebrow">CADASTRO</span><h2>Produtos</h2><p>Cadastre produtos, defina preço e configure o estoque mínimo.</p></div></div>
-    <form className="form-grid" onSubmit={submit} data-testid="product-form"><label>Nome<input required value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder="Ex.: Teclado mecânico" /></label><label>SKU<input required value={form.sku} onChange={event => setForm({ ...form, sku: event.target.value.toUpperCase() })} placeholder="Ex.: TEC-001" /></label><label>Preço<input required type="number" min="0" step="0.01" value={form.price} onChange={event => setForm({ ...form, price: event.target.value })} placeholder="0,00" /></label><label>Quantidade inicial<input required type="number" min="0" step="1" value={form.quantity} onChange={event => setForm({ ...form, quantity: event.target.value })} placeholder="0" /></label><label>Estoque mínimo<input required type="number" min="0" step="1" value={form.minQuantity} onChange={event => setForm({ ...form, minQuantity: event.target.value })} placeholder="5" /></label><div className="form-actions"><button className="button primary" type="submit">{editing ? 'Salvar produto' : 'Cadastrar produto'}</button>{editing && <button className="button secondary" type="button" onClick={reset}>Cancelar</button>}</div></form>
-    <div className="list-heading"><h3>Produtos cadastrados</h3><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar por nome ou SKU..." aria-label="Buscar produtos" /></div>
-    <div className="table-wrap"><table><thead><tr><th>Produto</th><th>SKU</th><th>Preço</th><th>Estoque</th><th>Mínimo</th><th>Status</th><th>Ações</th></tr></thead><tbody>{visible.map(product => <tr key={product.id}><td data-label="Produto"><strong>{product.name}</strong></td><td data-label="SKU"><code>{product.sku}</code></td><td data-label="Preço">{money(product.price)}</td><td data-label="Estoque">{product.quantity}</td><td data-label="Mínimo">{product.minQuantity}</td><td data-label="Status"><span className={product.quantity <= product.minQuantity ? 'tag warning' : 'tag success'}>{product.quantity <= product.minQuantity ? 'ESTOQUE BAIXO' : 'OK'}</span></td><td data-label="Ações"><button className="link-button" onClick={() => startEdit(product)}>Editar</button><button className="link-button danger" onClick={() => void remove(product)}>Excluir</button></td></tr>)}</tbody></table>{visible.length === 0 && <p className="empty">Nenhum produto encontrado.</p>}</div>
+  const remove = async (product: Product) => { if (!window.confirm(t("Excluir {product}?", { product: product.name }))) return; try { await request(`/products/${product.id}`, { method: 'DELETE' }); onSuccess('Produto excluído.'); } catch (error) { onError(error); } };
+  return <section className="panel" data-testid="products-screen"><div className="section-heading"><div><span className="eyebrow">{t("CADASTRO")}</span><h2>{t("Produtos")}</h2><p>{t("Cadastre produtos, defina preço e configure o estoque mínimo.")}</p></div></div>
+    <form className="form-grid" onSubmit={submit} data-testid="product-form"><label>{t("Nome")}<input required value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder={t("Ex.: Teclado mecânico")} /></label><label>SKU<input required value={form.sku} onChange={event => setForm({ ...form, sku: event.target.value.toUpperCase() })} placeholder={t("Ex.: TEC-001")} /></label><label>{t("Preço")}<input required type="number" min="0" step="0.01" value={form.price} onChange={event => setForm({ ...form, price: event.target.value })} placeholder="0,00" /></label><label>{t("Quantidade inicial")}<input required type="number" min="0" step="1" value={form.quantity} onChange={event => setForm({ ...form, quantity: event.target.value })} placeholder="0" /></label><label>{t("Estoque mínimo")}<input required type="number" min="0" step="1" value={form.minQuantity} onChange={event => setForm({ ...form, minQuantity: event.target.value })} placeholder="5" /></label><div className="form-actions"><button className="button primary" type="submit">{t(editing ? "Salvar produto" : "Cadastrar produto")}</button>{editing && <button className="button secondary" type="button" onClick={reset}>{t("Cancelar")}</button>}</div></form>
+    <div className="list-heading"><h3>{t("Produtos cadastrados")}</h3><input value={search} onChange={event => setSearch(event.target.value)} placeholder={t("Buscar por nome ou SKU...")} aria-label={t("Buscar produtos")} /></div>
+    <div className="table-wrap"><table><thead><tr><th>{t("Produto")}</th><th>SKU</th><th>{t("Preço")}</th><th>{t("Estoque")}</th><th>{t("Mínimo")}</th><th>Status</th><th>{t("Ações")}</th></tr></thead><tbody>{visible.map(product => <tr key={product.id}><td data-label={t("Produto")}><strong>{product.name}</strong></td><td data-label="SKU"><code>{product.sku}</code></td><td data-label={t("Preço")}>{money(product.price)}</td><td data-label={t("Estoque")}>{product.quantity}</td><td data-label={t("Mínimo")}>{product.minQuantity}</td><td data-label="Status"><span className={product.quantity <= product.minQuantity ? 'tag warning' : 'tag success'}>{product.quantity <= product.minQuantity ? t("ESTOQUE BAIXO") : "OK"}</span></td><td data-label={t("Ações")}><button className="link-button" onClick={() => startEdit(product)}>{t("Editar")}</button><button className="link-button danger" onClick={() => void remove(product)}>{t("Excluir")}</button></td></tr>)}</tbody></table>{visible.length === 0 && <p className="empty">{t("Nenhum produto encontrado.")}</p>}</div>
   </section>;
 }
 
-function Movements({ products, movements, onError, onSuccess }: { products: Product[]; movements: Movement[]; onError: (error: unknown) => void; onSuccess: (text: string) => void }) {
+function Movements({ products, movements, onError, onSuccess }: { products: Product[]; movements: Movement[]; onError: (error: unknown) => void; onSuccess: (message: Parameters<ReturnType<typeof useText>>[0]) => void }) {
+  const t = useText();
   const [editing, setEditing] = useState<Movement | null>(null);
   const [form, setForm] = useState({ productId: products[0]?.id ? String(products[0].id) : '', type: 'OUT', quantity: '', reason: '' });
   const reset = () => { setEditing(null); setForm({ productId: products[0]?.id ? String(products[0].id) : '', type: 'OUT', quantity: '', reason: '' }); };
   const startEdit = (movement: Movement) => { setEditing(movement); setForm({ productId: String(movement.productId), type: movement.type, quantity: String(movement.quantity), reason: movement.reason }); };
   const submit = async (event: FormEvent) => { event.preventDefault(); try { await request<Movement>(editing ? `/movements/${editing.id}` : '/movements', { method: editing ? 'PUT' : 'POST', body: JSON.stringify({ ...form, productId: Number(form.productId), quantity: Number(form.quantity) }) }); onSuccess(editing ? 'Movimentação atualizada e estoque recalculado.' : 'Movimentação registrada.'); reset(); } catch (error) { onError(error); } };
-  const remove = async (movement: Movement) => { if (!window.confirm(`Excluir a movimentação de ${movement.productName}? O estoque será revertido.`)) return; try { await request(`/movements/${movement.id}`, { method: 'DELETE' }); onSuccess('Movimentação excluída e estoque revertido.'); } catch (error) { onError(error); } };
-  return <section className="panel" data-testid="movements-screen"><div className="section-heading"><div><span className="eyebrow">OPERAÇÃO</span><h2>Movimentações</h2><p>Registre entradas e saídas com quantidade e motivo.</p></div></div><form className="form-grid movement-form" onSubmit={submit}><label>Produto<select required value={form.productId} onChange={event => setForm({ ...form, productId: event.target.value })}>{products.map(product => <option key={product.id} value={product.id}>{product.name} · {product.quantity} em estoque</option>)}</select></label><label>Tipo<select value={form.type} onChange={event => setForm({ ...form, type: event.target.value })}><option value="OUT">Saída</option><option value="IN">Entrada</option></select></label><label>Quantidade<input required type="number" min="1" step="1" value={form.quantity} onChange={event => setForm({ ...form, quantity: event.target.value })} placeholder="1" /></label><label className="wide">Motivo<input required value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })} placeholder="Ex.: venda, reposição ou ajuste" /></label><div className="form-actions"><button className="button primary" type="submit">{editing ? 'Salvar movimentação' : 'Registrar movimentação'}</button>{editing && <button className="button secondary" type="button" onClick={reset}>Cancelar</button>}</div></form><div className="list-heading"><h3>Histórico recente</h3></div><div className="table-wrap"><table><thead><tr><th>Data</th><th>Produto</th><th>Tipo</th><th>Quantidade</th><th>Motivo</th><th>Ações</th></tr></thead><tbody>{movements.map(movement => <tr key={movement.id}><td data-label="Data">{dateLabel(movement.createdAt)}</td><td data-label="Produto">{movement.productName}</td><td data-label="Tipo"><span className={`tag ${movement.type === 'IN' ? 'success' : 'neutral'}`}>{movementLabel(movement.type)}</span></td><td data-label="Quantidade">{movement.quantity}</td><td data-label="Motivo">{movement.reason}</td><td data-label="Ações"><button className="link-button" onClick={() => startEdit(movement)}>Editar</button><button className="link-button danger" onClick={() => void remove(movement)}>Excluir</button></td></tr>)}</tbody></table>{movements.length === 0 && <p className="empty">Nenhuma movimentação registrada.</p>}</div></section>;
+  const remove = async (movement: Movement) => { if (!window.confirm(t("Excluir a movimentação de {product}? O estoque será revertido.", { product: movement.productName }))) return; try { await request(`/movements/${movement.id}`, { method: 'DELETE' }); onSuccess('Movimentação excluída e estoque revertido.'); } catch (error) { onError(error); } };
+  return <section className="panel" data-testid="movements-screen"><div className="section-heading"><div><span className="eyebrow">{t("OPERAÇÃO")}</span><h2>{t("Movimentações")}</h2><p>{t("Registre entradas e saídas com quantidade e motivo.")}</p></div></div><form className="form-grid movement-form" onSubmit={submit}><label>{t("Produto")}<select required value={form.productId} onChange={event => setForm({ ...form, productId: event.target.value })}>{products.map(product => <option key={product.id} value={product.id}>{product.name} · {t("{quantity} em estoque", { quantity: product.quantity })}</option>)}</select></label><label>{t("Tipo")}<select value={form.type} onChange={event => setForm({ ...form, type: event.target.value })}><option value="OUT">{t("Saída")}</option><option value="IN">{t("Entrada")}</option></select></label><label>{t("Quantidade")}<input required type="number" min="1" step="1" value={form.quantity} onChange={event => setForm({ ...form, quantity: event.target.value })} placeholder="1" /></label><label className="wide">{t("Motivo")}<input required value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })} placeholder={t("Ex.: venda, reposição ou ajuste")} /></label><div className="form-actions"><button className="button primary" type="submit">{t(editing ? "Salvar movimentação" : "Registrar movimentação")}</button>{editing && <button className="button secondary" type="button" onClick={reset}>{t("Cancelar")}</button>}</div></form><div className="list-heading"><h3>{t("Histórico recente")}</h3></div><div className="table-wrap"><table><thead><tr><th>{t("Data")}</th><th>{t("Produto")}</th><th>{t("Tipo")}</th><th>{t("Quantidade")}</th><th>{t("Motivo")}</th><th>{t("Ações")}</th></tr></thead><tbody>{movements.map(movement => <tr key={movement.id}><td data-label={t("Data")}>{dateLabel(movement.createdAt)}</td><td data-label={t("Produto")}>{movement.productName}</td><td data-label={t("Tipo")}><span className={`tag ${movement.type === 'IN' ? 'success' : 'neutral'}`}>{t(movementLabel(movement.type))}</span></td><td data-label={t("Quantidade")}>{movement.quantity}</td><td data-label={t("Motivo")}>{movement.reason}</td><td data-label={t("Ações")}><button className="link-button" onClick={() => startEdit(movement)}>{t("Editar")}</button><button className="link-button danger" onClick={() => void remove(movement)}>{t("Excluir")}</button></td></tr>)}</tbody></table>{movements.length === 0 && <p className="empty">{t("Nenhuma movimentação registrada.")}</p>}</div></section>;
 }
 
 function Summary({ products, summary, onGoTo }: { products: Product[]; summary: Summary; onGoTo: (tab: Tab) => void }) {
+  const t = useText();
   const total = products.reduce((sum, product) => sum + product.quantity, 0);
-  return <section className="panel" data-testid="summary-screen"><div className="section-heading"><div><span className="eyebrow">VISÃO GERAL</span><h2>Resumo do estoque</h2><p>Veja rapidamente os riscos e as movimentações mais recentes.</p></div><div className="export-actions"><button className="button secondary" onClick={() => downloadCsv(products, summary)}>Exportar CSV</button><button className="button primary" onClick={() => window.print()}>Exportar PDF</button></div></div><div className="summary-cards"><article><span>Produtos cadastrados</span><strong>{products.length}</strong></article><article><span>Itens em estoque</span><strong>{total}</strong></article><article className={summary.lowStock.length ? 'card-warning' : ''}><span>Estoque baixo</span><strong>{summary.lowStock.length}</strong></article></div><div className="summary-grid"><section><div className="list-heading"><h3>Itens com estoque baixo</h3><button className="link-button" onClick={() => onGoTo('products')}>Ver produtos</button></div>{summary.lowStock.length ? <ul className="low-stock-list">{summary.lowStock.map(product => <li key={product.id}><strong>{product.name}</strong><span>{product.quantity} de {product.minQuantity} mínimos</span></li>)}</ul> : <p className="empty success-copy">Nenhum item abaixo do mínimo.</p>}</section><section><div className="list-heading"><h3>Histórico recente</h3><button className="link-button" onClick={() => onGoTo('movements')}>Ver movimentações</button></div>{summary.recentMovements.length ? <ul className="activity-list">{summary.recentMovements.slice(0, 5).map(movement => <li key={movement.id}><span className={`activity-dot ${movement.type === 'IN' ? 'in' : 'out'}`}></span><div><strong>{movementLabel(movement.type)} · {movement.productName}</strong><small>{movement.quantity} unidade(s) · {movement.reason}</small></div></li>)}</ul> : <p className="empty">Nenhuma movimentação registrada.</p>}</section></div><div className="print-report"><h1>Relatório de estoque · Stock Lab</h1><p>Gerado em {new Date().toLocaleString('pt-BR')}</p><h2>Produtos</h2><table><thead><tr><th>Produto</th><th>SKU</th><th>Preço</th><th>Estoque</th><th>Mínimo</th></tr></thead><tbody>{products.map(product => <tr key={product.id}><td>{product.name}</td><td>{product.sku}</td><td>{money(product.price)}</td><td>{product.quantity}</td><td>{product.minQuantity}</td></tr>)}</tbody></table><h2>Movimentações recentes</h2><table><thead><tr><th>Data</th><th>Produto</th><th>Tipo</th><th>Quantidade</th><th>Motivo</th></tr></thead><tbody>{summary.recentMovements.map(movement => <tr key={movement.id}><td>{dateLabel(movement.createdAt)}</td><td>{movement.productName}</td><td>{movementLabel(movement.type)}</td><td>{movement.quantity}</td><td>{movement.reason}</td></tr>)}</tbody></table></div></section>;
+  return <section className="panel" data-testid="summary-screen"><div className="section-heading"><div><span className="eyebrow">{t("VISÃO GERAL")}</span><h2>{t("Resumo do estoque")}</h2><p>{t("Veja rapidamente os riscos e as movimentações mais recentes.")}</p></div><div className="export-actions"><button className="button secondary" onClick={() => downloadCsv(products, summary)}>{t("Exportar CSV")}</button><button className="button primary" onClick={() => window.print()}>{t("Exportar PDF")}</button></div></div><div className="summary-cards"><article><span>{t("Produtos cadastrados")}</span><strong>{products.length}</strong></article><article><span>{t("Itens em estoque")}</span><strong>{total}</strong></article><article className={summary.lowStock.length ? 'card-warning' : ''}><span>{t("Estoque baixo")}</span><strong>{summary.lowStock.length}</strong></article></div><div className="summary-grid"><section><div className="list-heading"><h3>{t("Itens com estoque baixo")}</h3><button className="link-button" onClick={() => onGoTo('products')}>{t("Ver produtos")}</button></div>{summary.lowStock.length ? <ul className="low-stock-list">{summary.lowStock.map(product => <li key={product.id}><strong>{product.name}</strong><span>{t("{quantity} de {minimum} mínimos", { quantity: product.quantity, minimum: product.minQuantity })}</span></li>)}</ul> : <p className="empty success-copy">{t("Nenhum item abaixo do mínimo.")}</p>}</section><section><div className="list-heading"><h3>{t("Histórico recente")}</h3><button className="link-button" onClick={() => onGoTo('movements')}>{t("Ver movimentações")}</button></div>{summary.recentMovements.length ? <ul className="activity-list">{summary.recentMovements.slice(0, 5).map(movement => <li key={movement.id}><span className={`activity-dot ${movement.type === 'IN' ? 'in' : 'out'}`}></span><div><strong>{t(movementLabel(movement.type))} · {movement.productName}</strong><small>{t("{quantity} unidade(s)", { quantity: movement.quantity })} · {movement.reason}</small></div></li>)}</ul> : <p className="empty">{t("Nenhuma movimentação registrada.")}</p>}</section></div><div className="print-report"><h1>Relatório de estoque · Stock Lab</h1><p>Gerado em {new Date().toLocaleString('pt-BR')}</p><h2>Produtos</h2><table><thead><tr><th>Produto</th><th>SKU</th><th>Preço</th><th>Estoque</th><th>Mínimo</th></tr></thead><tbody>{products.map(product => <tr key={product.id}><td>{product.name}</td><td>{product.sku}</td><td>{money(product.price)}</td><td>{product.quantity}</td><td>{product.minQuantity}</td></tr>)}</tbody></table><h2>Movimentações recentes</h2><table><thead><tr><th>Data</th><th>Produto</th><th>Tipo</th><th>Quantidade</th><th>Motivo</th></tr></thead><tbody>{summary.recentMovements.map(movement => <tr key={movement.id}><td>{dateLabel(movement.createdAt)}</td><td>{movement.productName}</td><td>{movementLabel(movement.type)}</td><td>{movement.quantity}</td><td>{movement.reason}</td></tr>)}</tbody></table></div></section>;
 }
 
 export default App;
