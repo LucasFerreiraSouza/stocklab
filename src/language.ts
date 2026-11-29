@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 
-export type Language = 'pt-BR' | 'en';
+export type Language = 'pt-BR' | 'en' | 'es';
 const languageKey = 'stock-lab-language';
 
 export const english = {
@@ -85,16 +85,98 @@ export const english = {
 } as const;
 
 type Message = keyof typeof english;
+const spanish: Record<Message, string> = {
+  "JABUTI QA · PROJETO DE TESTE": "JABUTI QA · PROYECTO DE PRUEBA",
+  "Entrar no Stock Lab": "Iniciar sesión en Stock Lab",
+  "Use sua conta de teste para acessar o estoque e gravar fluxos reais.": "Usa tu cuenta de prueba para acceder al inventario y grabar flujos reales.",
+  "E-mail": "Correo electrónico",
+  "Senha": "Contraseña",
+  "seu@email.com": "tu@correo.com",
+  "Sua senha": "Tu contraseña",
+  "Entrando...": "Iniciando sesión…",
+  "Entrar": "Iniciar sesión",
+  "Mini sistema de estoque para gravar e reproduzir fluxos reais.": "Sistema de inventario para grabar y reproducir flujos reales.",
+  "Sair": "Cerrar sesión",
+  "Navegação principal": "Navegación principal",
+  "Resumo": "Resumen",
+  "Produtos": "Productos",
+  "Movimentações": "Movimientos",
+  "Fechar aviso": "Cerrar aviso",
+  "Carregando estoque...": "Cargando inventario…",
+  "Stock Lab · dados locais para validação do Jabuti QA": "Stock Lab · datos locales para la validación de Jabuti QA",
+  "CADASTRO": "CATÁLOGO",
+  "Cadastre produtos, defina preço e configure o estoque mínimo.": "Registra productos, define precios y configura el inventario mínimo.",
+  "Nome": "Nombre",
+  "Ex.: Teclado mecânico": "Ej.: Teclado mecánico",
+  "Ex.: TEC-001": "Ej.: TEC-001",
+  "Preço": "Precio",
+  "Quantidade inicial": "Cantidad inicial",
+  "Estoque mínimo": "Inventario mínimo",
+  "Salvar produto": "Guardar producto",
+  "Cadastrar produto": "Registrar producto",
+  "Cancelar": "Cancelar",
+  "Produtos cadastrados": "Productos registrados",
+  "Buscar por nome ou SKU...": "Buscar por nombre o SKU…",
+  "Buscar produtos": "Buscar productos",
+  "Produto": "Producto",
+  "Estoque": "Inventario",
+  "Mínimo": "Mínimo",
+  "Ações": "Acciones",
+  "ESTOQUE BAIXO": "INVENTARIO BAJO",
+  "Editar": "Editar",
+  "Excluir": "Eliminar",
+  "Nenhum produto encontrado.": "No se encontraron productos.",
+  "Produto atualizado.": "Producto actualizado.",
+  "Produto cadastrado.": "Producto registrado.",
+  "Produto excluído.": "Producto eliminado.",
+  "OPERAÇÃO": "OPERACIONES",
+  "Registre entradas e saídas com quantidade e motivo.": "Registra entradas y salidas con cantidad y motivo.",
+  "Tipo": "Tipo",
+  "Saída": "Salida",
+  "Entrada": "Entrada",
+  "Quantidade": "Cantidad",
+  "Motivo": "Motivo",
+  "Ex.: venda, reposição ou ajuste": "Ej.: venta, reposición o ajuste",
+  "Salvar movimentação": "Guardar movimiento",
+  "Registrar movimentação": "Registrar movimiento",
+  "Histórico recente": "Historial reciente",
+  "Data": "Fecha",
+  "Nenhuma movimentação registrada.": "No se registraron movimientos.",
+  "Movimentação atualizada e estoque recalculado.": "Movimiento actualizado e inventario recalculado.",
+  "Movimentação registrada.": "Movimiento registrado.",
+  "Movimentação excluída e estoque revertido.": "Movimiento eliminado y cambio de inventario revertido.",
+  "VISÃO GERAL": "VISTA GENERAL",
+  "Resumo do estoque": "Resumen del inventario",
+  "Veja rapidamente os riscos e as movimentações mais recentes.": "Consulta los riesgos y los movimientos más recientes de un vistazo.",
+  "Exportar CSV": "Exportar CSV",
+  "Exportar PDF": "Exportar PDF",
+  "Itens em estoque": "Unidades en inventario",
+  "Estoque baixo": "Inventario bajo",
+  "Itens com estoque baixo": "Productos con inventario bajo",
+  "Ver produtos": "Ver productos",
+  "Nenhum item abaixo do mínimo.": "Ningún producto por debajo del mínimo.",
+  "Ver movimentações": "Ver movimientos",
+  "Não foi possível concluir a operação.": "No se pudo completar la operación.",
+  "API indisponível.": "API no disponible.",
+  "Não foi possível entrar.": "No se pudo iniciar sesión.",
+  "Excluir {product}?": "¿Eliminar {product}?",
+  "Excluir a movimentação de {product}? O estoque será revertido.": "¿Eliminar el movimiento de {product}? Se revertirá el cambio de inventario.",
+  "{quantity} em estoque": "{quantity} en inventario",
+  "{quantity} de {minimum} mínimos": "{quantity} de {minimum} como mínimo",
+  "{quantity} unidade(s)": "{quantity} unidad(es)",
+};
+
 type Values = Record<string, string | number>;
 
 export function translate(language: Language, message: Message, values: Values = {}) {
-  const text = language === 'en' ? english[message] : message;
+  const text = language === 'en' ? english[message] : language === 'es' ? spanish[message] : message;
   return text.replace(/\{(\w+)\}/g, (placeholder, key: string) => String(values[key] ?? placeholder));
 }
 
 export function getLanguage(): Language {
   if (window.stockLabDesktop) return 'pt-BR';
-  return window.localStorage.getItem(languageKey) === 'en' ? 'en' : 'pt-BR';
+  const saved = window.localStorage.getItem(languageKey);
+  return saved === 'en' || saved === 'es' ? saved : 'pt-BR';
 }
 
 export function saveLanguage(language: Language) {

@@ -168,11 +168,16 @@ const downloadCsv = (products: Product[], summary: Summary) => {
 };
 
 function LanguagePicker({ language, onChange }: { language: Language; onChange: (language: Language) => void }) {
+  const label = language === 'en' ? 'Language' : 'Idioma';
   return <label className="language-picker">
-    {language === 'en' ? 'Language' : 'Idioma'}
-    <select aria-label={language === 'en' ? 'Language' : 'Idioma'} value={language} onChange={event => onChange(event.target.value === 'en' ? 'en' : 'pt-BR')}>
+    {label}
+    <select aria-label={label} value={language} onChange={event => {
+      const selected = event.target.value;
+      onChange(selected === 'en' || selected === 'es' ? selected : 'pt-BR');
+    }}>
       <option value="pt-BR" lang="pt-BR">Português (Brasil)</option>
       <option value="en" lang="en">English</option>
+      <option value="es" lang="es">Español</option>
     </select>
   </label>;
 }
