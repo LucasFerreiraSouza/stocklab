@@ -3,7 +3,7 @@ name: Stock Lab Web QA
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    branches: [main]
+    branches: [main, 'codex/stocklab-web-english-demo']
 
 permissions:
   contents: read
