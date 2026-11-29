@@ -12,6 +12,7 @@ await mkdir(evidence, { recursive: true });
 const origin = 'http://127.0.0.1:15174';
 const api = 'http://127.0.0.1:18787/api';
 const env = { ...process.env, VITE_API_URL: api, PORT: '18787', STOCK_LAB_DB_PATH: join(database, 'test.sqlite') };
+const headless = process.env.CI === 'true';
 const vite = join(root, 'node_modules', 'vite', 'bin', 'vite.js');
 const start = (args) => spawn(process.execPath, args, { cwd: root, env, stdio: 'inherit' });
 const ready = async (url) => {
@@ -28,7 +29,7 @@ const web = start([vite, 'preview', '--configLoader', 'runner', '--host', '127.0
 let browser;
 try {
   await Promise.all([ready(origin), ready(api)]);
-  browser = await chromium.launch({ headless: false });
+  browser = await chromium.launch({ headless });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
   await page.goto(origin);
   await page.getByRole('heading', { name: 'Entrar no Stock Lab' }).waitFor();
@@ -111,7 +112,7 @@ try {
   await writeFile(join(evidence, 'resultado.md'), [
     '# Stock Lab Web · Opção de idioma inglês',
     '', '- Card: https://github.com/LucasFerreiraSouza/stocklab/issues/2',
-    '- Ambiente: Web localhost, Chromium headed, API real e SQLite temporário.',
+    `- Ambiente: Web localhost, Chromium ${headless ? 'sem janela no CI' : 'com janela'}, API real e SQLite temporário.`,
     '- Resultado: SUCESSO.',
     '', '## Esperado e recebido',
     '- Sessão nova em PT-BR, seletor com as duas opções: confirmado.',
@@ -123,7 +124,7 @@ try {
     '- Modo Desktop simulado com a ponte Electron: português e sem seletor.',
     '', 'As imagens PNG registram o login em inglês, os produtos, as movimentações e o retorno ao português.',
   ].join('\n'), 'utf8');
-  console.log('PASS: Stock Lab local, chromium headed, language switching, persistence, CRUD and evidence');
+  console.log('PASS: Stock Lab local, language switching, persistence, CRUD and evidence');
 } finally {
   await browser?.close();
   await Promise.all([web, backend].map(child => new Promise(resolveExit => {
