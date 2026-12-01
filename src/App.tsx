@@ -166,7 +166,32 @@ const downloadCsv = (products: Product[], summary: Summary) => {
   const link = document.createElement('a'); link.href = url; link.download = `stock-lab-${new Date().toISOString().slice(0, 10)}.csv`; link.click(); URL.revokeObjectURL(url);
 };
 
+type Appearance = 'day' | 'night';
+const APPEARANCE_KEY = 'stock-lab-appearance';
+
+function AppearancePicker({ value, onChange }: { value: Appearance; onChange: (mode: Appearance) => void }) {
+  return <div className="appearance-picker">
+    <label htmlFor="stock-lab-appearance">Aparência</label>
+    <select id="stock-lab-appearance" value={value} onChange={event => onChange(event.target.value === 'night' ? 'night' : 'day')}>
+      <option value="day">Diurno</option>
+      <option value="night">Noturno</option>
+    </select>
+  </div>;
+}
+
 function App() {
+  const web = !window.stockLabDesktop;
+  const [appearance, setAppearance] = useState<Appearance>(() => {
+    try { return web && window.localStorage.getItem(APPEARANCE_KEY) === 'night' ? 'night' : 'day'; }
+    catch { return 'day'; }
+  });
+  useEffect(() => {
+    if (web) document.documentElement.dataset.appearance = appearance;
+  }, [web, appearance]);
+  const appearancePicker = web && <AppearancePicker value={appearance} onChange={mode => {
+    try { window.localStorage.setItem(APPEARANCE_KEY, mode); } catch { /* Appearance still changes in memory. */ }
+    setAppearance(mode);
+  }} />;
   const [token, setToken] = useState(() => window.localStorage.getItem(AUTH_TOKEN_KEY) ?? '');
   const [tab, setTab] = useState<Tab>('summary');
   const [products, setProducts] = useState<Product[]>([]);
@@ -202,10 +227,10 @@ function App() {
     setToken('');
   };
 
-  if (!token) return <Login onLogin={(nextToken) => { window.localStorage.setItem(AUTH_TOKEN_KEY, nextToken); setToken(nextToken); }} />;
+  if (!token) return <Login appearancePicker={appearancePicker} onLogin={(nextToken) => { window.localStorage.setItem(AUTH_TOKEN_KEY, nextToken); setToken(nextToken); }} />;
 
   return <div className="app-shell">
-    <header className="topbar"><div><span className="eyebrow">JABUTI QA · PROJETO DE TESTE</span><h1>Stock Lab</h1><p>Mini sistema de estoque para gravar e reproduzir fluxos reais.</p></div><div className="topbar-actions"><span className="runtime-badge">WEB · MOBILE · DESKTOP</span><button className="logout-button" type="button" onClick={() => void logout()}>Sair</button></div></header>
+    <header className="topbar"><div><span className="eyebrow">JABUTI QA · PROJETO DE TESTE</span><h1>Stock Lab</h1><p>Mini sistema de estoque para gravar e reproduzir fluxos reais.</p></div><div className="topbar-actions">{appearancePicker}<span className="runtime-badge">WEB · MOBILE · DESKTOP</span><button className="logout-button" type="button" onClick={() => void logout()}>Sair</button></div></header>
     <nav className="tabs" aria-label="Navegação principal">
       <button className={tab === 'summary' ? 'active' : ''} onClick={() => setTab('summary')} data-testid="tab-summary">Resumo</button>
       <button className={tab === 'products' ? 'active' : ''} onClick={() => setTab('products')} data-testid="tab-products">Produtos</button>
@@ -217,7 +242,7 @@ function App() {
   </div>;
 }
 
-function Login({ onLogin }: { onLogin: (token: string) => void }) {
+function Login({ onLogin, appearancePicker }: { onLogin: (token: string) => void; appearancePicker: React.ReactNode }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -236,7 +261,7 @@ function Login({ onLogin }: { onLogin: (token: string) => void }) {
       setError(reason instanceof Error ? reason.message : 'Não foi possível entrar.');
     } finally { setSubmitting(false); }
   };
-  return <div className="login-shell"><div className="login-card"><span className="eyebrow">JABUTI QA · PROJETO DE TESTE</span><h1>Entrar no Stock Lab</h1><p>Use sua conta de teste para acessar o estoque e gravar fluxos reais.</p><form onSubmit={submit} className="login-form"><label>E-mail<input required type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} placeholder="seu@email.com" /></label><label>Senha<input required type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Sua senha" /></label>{error && <div className="login-error" role="alert">{error}</div>}<button className="button primary" type="submit" disabled={submitting}>{submitting ? 'Entrando...' : 'Entrar'}</button></form></div></div>;
+  return <div className="login-shell"><div className="login-card">{appearancePicker}<span className="eyebrow">JABUTI QA · PROJETO DE TESTE</span><h1>Entrar no Stock Lab</h1><p>Use sua conta de teste para acessar o estoque e gravar fluxos reais.</p><form onSubmit={submit} className="login-form"><label>E-mail<input required type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} placeholder="seu@email.com" /></label><label>Senha<input required type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Sua senha" /></label>{error && <div className="login-error" role="alert">{error}</div>}<button className="button primary" type="submit" disabled={submitting}>{submitting ? 'Entrando...' : 'Entrar'}</button></form></div></div>;
 }
 
 function Products({ products, onError, onSuccess }: { products: Product[]; onError: (error: unknown) => void; onSuccess: (text: string) => void }) {
