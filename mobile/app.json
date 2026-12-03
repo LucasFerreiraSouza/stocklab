@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Stock Lab",
+    "slug": "stock-lab-mobile",
+    "version": "0.1.0",
+    "orientation": "default",
+    "plugins": [["expo-build-properties", { "android": { "usesCleartextTraffic": true } }]],
+    "android": { "package": "com.jabutiqa.stocklab" },
+    "ios": { "bundleIdentifier": "com.jabutiqa.stocklab", "supportsTablet": true,
+      "infoPlist": { "NSLocalNetworkUsageDescription": "Acessar a API local do Stock Lab.", "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true } } }
+  }
+}
