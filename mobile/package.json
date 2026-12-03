@@ -1,0 +1,8 @@
+{
+  "name": "stock-lab-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": { "start": "expo start", "android": "expo run:android", "ios": "expo run:ios" },
+  "dependencies": { "expo": "~54.0.37", "expo-build-properties": "~1.0.10", "react": "19.1.0", "react-native": "0.81.5", "react-native-safe-area-context": "~5.6.0" }
+}
